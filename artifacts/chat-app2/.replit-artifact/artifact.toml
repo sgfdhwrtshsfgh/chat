@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Friends Chat"
+version = "1.0.0"
+id = "artifacts/chat-app2"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25653
+
+[services.development]
+run = "pnpm --filter @workspace/chat-app2 run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/chat-app2", "run", "build" ]
+publicDir = "artifacts/chat-app2/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25653"
+BASE_PATH = "/"

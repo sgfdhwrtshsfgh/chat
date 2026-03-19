@@ -8,3 +8,27 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface Message {
+  id: number;
+  username: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface SendMessageRequest {
+  /**
+   * @minLength 1
+   * @maxLength 50
+   */
+  username: string;
+  /**
+   * @minLength 1
+   * @maxLength 2000
+   */
+  text: string;
+}
+
+export interface ErrorResponse {
+  error: string;
+}

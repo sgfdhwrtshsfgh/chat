@@ -14,3 +14,28 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Returns all chat messages in chronological order
+ * @summary Get all messages
+ */
+export const GetMessagesResponseItem = zod.object({
+  id: zod.number(),
+  username: zod.string(),
+  text: zod.string(),
+  createdAt: zod.date(),
+});
+export const GetMessagesResponse = zod.array(GetMessagesResponseItem);
+
+/**
+ * Post a new chat message
+ * @summary Send a message
+ */
+export const sendMessageBodyUsernameMax = 50;
+
+export const sendMessageBodyTextMax = 2000;
+
+export const SendMessageBody = zod.object({
+  username: zod.string().min(1).max(sendMessageBodyUsernameMax),
+  text: zod.string().min(1).max(sendMessageBodyTextMax),
+});

@@ -1,0 +1,14 @@
+packages:
+  "date-fns": "For formatting chat message timestamps in a human-readable way"
+  "framer-motion": "For smooth message entry animations and page transitions"
+  "clsx": "For conditional class names"
+  "tailwind-merge": "For merging tailwind classes safely"
+
+images:
+  - path: "artifacts/chat-app/public/images/login-bg.png"
+    description: "Abstract minimal dark gradient mesh background, deep midnight blue, cyan, and violet, sleek, modern, professional"
+    aspect_ratio: "16:9"
+
+notes:
+  - We will use polling (refetchInterval: 3000) on the GET /api/messages endpoint to simulate real-time updates since no WebSocket/SSE is provided.
+  - Username is persisted in localStorage to skip the name entry screen on reload.
