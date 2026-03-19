@@ -7,6 +7,7 @@ export const messagesTable = pgTable("messages", {
   username: text("username").notNull(),
   text: text("text").notNull(),
   imageData: text("image_data"),
+  type: text("type").notNull().default("message"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

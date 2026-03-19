@@ -9,14 +9,29 @@ export interface HealthStatus {
   status: string;
 }
 
+export type MessageType = (typeof MessageType)[keyof typeof MessageType];
+
+export const MessageType = {
+  message: "message",
+  join: "join",
+} as const;
+
 export interface Message {
   id: number;
   username: string;
   text: string;
-  /** Base64-encoded image data with data URI prefix */
   imageData?: string | null;
+  type: MessageType;
   createdAt: string;
 }
+
+export type SendMessageRequestType =
+  (typeof SendMessageRequestType)[keyof typeof SendMessageRequestType];
+
+export const SendMessageRequestType = {
+  message: "message",
+  join: "join",
+} as const;
 
 export interface SendMessageRequest {
   /**
@@ -26,8 +41,20 @@ export interface SendMessageRequest {
   username: string;
   /** @maxLength 2000 */
   text: string;
-  /** Base64-encoded image data with data URI prefix */
   imageData?: string | null;
+  type?: SendMessageRequestType;
+}
+
+export interface PresenceResponse {
+  users: string[];
+}
+
+export interface UpdatePresenceRequest {
+  /**
+   * @minLength 1
+   * @maxLength 50
+   */
+  username: string;
 }
 
 export interface ErrorResponse {

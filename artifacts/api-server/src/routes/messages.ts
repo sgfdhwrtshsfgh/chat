@@ -9,9 +9,14 @@ const sendMessageBody = z.object({
   username: z.string().min(1).max(50),
   text: z.string().max(2000),
   imageData: z.string().nullable().optional(),
-}).refine((data) => data.text.trim().length > 0 || (data.imageData != null && data.imageData.length > 0), {
-  message: "Message must have text or an image",
-});
+  type: z.enum(["message", "join"]).optional().default("message"),
+}).refine(
+  (data) =>
+    data.type === "join" ||
+    data.text.trim().length > 0 ||
+    (data.imageData != null && data.imageData.length > 0),
+  { message: "Message must have text or an image" }
+);
 
 router.get("/messages", async (_req, res) => {
   const messages = await db
@@ -26,6 +31,7 @@ router.get("/messages", async (_req, res) => {
       username: m.username,
       text: m.text,
       imageData: m.imageData ?? null,
+      type: m.type as "message" | "join",
       createdAt: m.createdAt.toISOString(),
     }))
   );
@@ -38,10 +44,10 @@ router.post("/messages", async (req, res) => {
     return;
   }
 
-  const { username, text, imageData } = parsed.data;
+  const { username, text, imageData, type } = parsed.data;
   const [message] = await db
     .insert(messagesTable)
-    .values({ username, text, imageData: imageData ?? null })
+    .values({ username, text, imageData: imageData ?? null, type })
     .returning();
 
   res.status(201).json({
@@ -49,6 +55,7 @@ router.post("/messages", async (req, res) => {
     username: message.username,
     text: message.text,
     imageData: message.imageData ?? null,
+    type: message.type as "message" | "join",
     createdAt: message.createdAt.toISOString(),
   });
 });

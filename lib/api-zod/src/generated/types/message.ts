@@ -5,12 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { MessageType } from "./messageType";
 
 export interface Message {
   id: number;
   username: string;
   text: string;
-  /** Base64-encoded image data with data URI prefix */
   imageData?: string | null;
+  type: MessageType;
   createdAt: Date;
 }

@@ -24,11 +24,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
     const trimmed = name.trim();
     if (!trimmed) return;
     localStorage.setItem("chat_username", trimmed);
+    sessionStorage.setItem("chat_just_joined", "true");
     setUsernameState(trimmed);
   };
 
   const logout = () => {
     localStorage.removeItem("chat_username");
+    sessionStorage.removeItem("chat_just_joined");
     setUsernameState(null);
   };
 

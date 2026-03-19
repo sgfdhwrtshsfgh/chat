@@ -11,13 +11,14 @@ tags:
     description: Health operations
   - name: messages
     description: Chat message operations
+  - name: presence
+    description: User presence operations
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -30,7 +31,6 @@ paths:
       operationId: getMessages
       tags: [messages]
       summary: Get all messages
-      description: Returns all chat messages in chronological order
       responses:
         "200":
           description: List of messages
@@ -44,7 +44,6 @@ paths:
       operationId: sendMessage
       tags: [messages]
       summary: Send a message
-      description: Post a new chat message
       requestBody:
         required: true
         content:
@@ -58,6 +57,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /presence:
+    get:
+      operationId: getPresence
+      tags: [presence]
+      summary: Get online users
+      responses:
+        "200":
+          description: Online users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PresenceResponse"
+    post:
+      operationId: updatePresence
+      tags: [presence]
+      summary: Heartbeat to mark user as online
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePresenceRequest"
+      responses:
+        "200":
+          description: Updated presence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PresenceResponse"
         "400":
           description: Bad request
           content:
@@ -85,7 +119,9 @@ components:
         imageData:
           type: string
           nullable: true
-          description: Base64-encoded image data with data URI prefix
+        type:
+          type: string
+          enum: [message, join]
         createdAt:
           type: string
           format: date-time
@@ -94,6 +130,7 @@ components:
         - username
         - text
         - createdAt
+        - type
     SendMessageRequest:
       type: object
       properties:
@@ -107,10 +144,30 @@ components:
         imageData:
           type: string
           nullable: true
-          description: Base64-encoded image data with data URI prefix
+        type:
+          type: string
+          enum: [message, join]
       required:
         - username
         - text
+    PresenceResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            type: string
+      required:
+        - users
+    UpdatePresenceRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+        - username
     ErrorResponse:
       type: object
       properties:

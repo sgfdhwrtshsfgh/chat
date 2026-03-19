@@ -8,7 +8,6 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -16,23 +15,19 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * Returns all chat messages in chronological order
  * @summary Get all messages
  */
 export const GetMessagesResponseItem = zod.object({
   id: zod.number(),
   username: zod.string(),
   text: zod.string(),
-  imageData: zod
-    .string()
-    .nullish()
-    .describe("Base64-encoded image data with data URI prefix"),
+  imageData: zod.string().nullish(),
+  type: zod.enum(["message", "join"]),
   createdAt: zod.date(),
 });
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem);
 
 /**
- * Post a new chat message
  * @summary Send a message
  */
 export const sendMessageBodyUsernameMax = 50;
@@ -42,8 +37,26 @@ export const sendMessageBodyTextMax = 2000;
 export const SendMessageBody = zod.object({
   username: zod.string().min(1).max(sendMessageBodyUsernameMax),
   text: zod.string().max(sendMessageBodyTextMax),
-  imageData: zod
-    .string()
-    .nullish()
-    .describe("Base64-encoded image data with data URI prefix"),
+  imageData: zod.string().nullish(),
+  type: zod.enum(["message", "join"]).optional(),
+});
+
+/**
+ * @summary Get online users
+ */
+export const GetPresenceResponse = zod.object({
+  users: zod.array(zod.string()),
+});
+
+/**
+ * @summary Heartbeat to mark user as online
+ */
+export const updatePresenceBodyUsernameMax = 50;
+
+export const UpdatePresenceBody = zod.object({
+  username: zod.string().min(1).max(updatePresenceBodyUsernameMax),
+});
+
+export const UpdatePresenceResponse = zod.object({
+  users: zod.array(zod.string()),
 });

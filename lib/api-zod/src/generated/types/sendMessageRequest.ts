@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SendMessageRequestType } from "./sendMessageRequestType";
 
 export interface SendMessageRequest {
   /**
@@ -14,6 +15,6 @@ export interface SendMessageRequest {
   username: string;
   /** @maxLength 2000 */
   text: string;
-  /** Base64-encoded image data with data URI prefix */
   imageData?: string | null;
+  type?: SendMessageRequestType;
 }

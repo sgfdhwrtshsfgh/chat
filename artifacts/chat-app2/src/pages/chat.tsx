@@ -1,27 +1,59 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X } from "lucide-react";
+import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
-import { useChatMessages, useSendChatMessage } from "@/hooks/use-chat";
+import { useChatMessages, useSendChatMessage, usePresenceSync } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
+import { EmojiPicker } from "@/components/emoji-picker";
 
 const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
+
+function getUserColor(username: string): string {
+  const colors = [
+    "bg-red-500","bg-orange-500","bg-amber-500","bg-yellow-500",
+    "bg-lime-500","bg-green-500","bg-teal-500","bg-cyan-500",
+    "bg-blue-500","bg-indigo-500","bg-violet-500","bg-purple-500",
+    "bg-fuchsia-500","bg-pink-500","bg-rose-500",
+  ];
+  let hash = 0;
+  for (let i = 0; i < username.length; i++) {
+    hash = username.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return colors[Math.abs(hash) % colors.length];
+}
 
 export default function Chat() {
   const { username, logout } = useUser();
   const [text, setText] = useState("");
   const [imageData, setImageData] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const prevMessageCountRef = useRef<number>(0);
   const unreadCountRef = useRef<number>(0);
   const isHiddenRef = useRef<boolean>(document.hidden);
 
   const { data: messages, isLoading, isError } = useChatMessages();
   const { mutate: sendMessage, isPending: isSending } = useSendChatMessage();
+  const onlineUsers = usePresenceSync(username);
+
+  // Send join message on fresh login (not on page refresh)
+  useEffect(() => {
+    const justJoined = sessionStorage.getItem("chat_just_joined");
+    if (justJoined && username) {
+      sessionStorage.removeItem("chat_just_joined");
+      fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, text: "joined the room", type: "join" }),
+      }).catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Scroll to bottom when messages update
   useEffect(() => {
@@ -33,15 +65,13 @@ export default function Chat() {
   // Unread message tracking
   useEffect(() => {
     const currentCount = messages?.length ?? 0;
-
     if (isHiddenRef.current) {
-      const newMessages = currentCount - prevMessageCountRef.current;
-      if (newMessages > 0) {
-        unreadCountRef.current += newMessages;
+      const newCount = currentCount - prevMessageCountRef.current;
+      if (newCount > 0) {
+        unreadCountRef.current += newCount;
         document.title = `(${unreadCountRef.current}) ${APP_TITLE}`;
       }
     }
-
     prevMessageCountRef.current = currentCount;
   }, [messages?.length]);
 
@@ -49,12 +79,10 @@ export default function Chat() {
     const handleVisibilityChange = () => {
       isHiddenRef.current = document.hidden;
       if (!document.hidden) {
-        // Tab is visible again — reset unread count
         unreadCountRef.current = 0;
         document.title = APP_TITLE;
       }
     };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -65,26 +93,18 @@ export default function Chat() {
   const handleImageSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     setImageError(null);
-
     if (!file.type.startsWith("image/")) {
       setImageError("Only image files are allowed.");
       return;
     }
-
     if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
       setImageError(`Image must be under ${MAX_IMAGE_SIZE_MB}MB.`);
       return;
     }
-
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      setImageData(ev.target?.result as string);
-    };
+    reader.onload = (ev) => setImageData(ev.target?.result as string);
     reader.readAsDataURL(file);
-
-    // Reset the input so the same file can be re-selected
     e.target.value = "";
   }, []);
 
@@ -93,14 +113,19 @@ export default function Chat() {
     setImageError(null);
   }, []);
 
+  const handleEmojiSelect = useCallback((emoji: string) => {
+    setText((prev) => prev + emoji);
+    setShowEmojiPicker(false);
+    inputRef.current?.focus();
+  }, []);
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     const hasText = text.trim().length > 0;
     const hasImage = imageData != null;
     if ((!hasText && !hasImage) || !username) return;
-
     sendMessage(
-      { data: { username, text: text.trim(), imageData: imageData ?? undefined } },
+      { data: { username, text: text.trim(), imageData: imageData ?? undefined, type: "message" } },
       {
         onSuccess: () => {
           setText("");
@@ -116,23 +141,23 @@ export default function Chat() {
   return (
     <div className="flex flex-col h-[100dvh] bg-background">
       {/* Header */}
-      <header className="h-16 flex-none flex items-center justify-between px-4 sm:px-6 border-b border-border/50 bg-card/50 backdrop-blur-xl z-10 sticky top-0">
+      <header className="h-14 flex-none flex items-center justify-between px-4 sm:px-6 border-b border-border/50 bg-card/50 backdrop-blur-xl z-10">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center border border-primary/20">
-            <Users className="w-5 h-5 text-primary" />
+          <div className="w-9 h-9 bg-primary/10 rounded-xl flex items-center justify-center border border-primary/20">
+            <Users className="w-4 h-4 text-primary" />
           </div>
           <div>
-            <h1 className="font-display font-semibold text-foreground text-lg leading-tight">Global Room</h1>
-            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+            <h1 className="font-display font-semibold text-foreground text-base leading-tight">Global Room</h1>
+            <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
               Live chat
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary/50 border border-border/50">
-            <div className="w-6 h-6 rounded-md bg-gradient-to-tr from-accent to-primary flex items-center justify-center text-xs font-bold text-white shadow-inner">
+            <div className={cn("w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold text-white shadow-inner", getUserColor(username ?? ""))}>
               {username?.charAt(0).toUpperCase()}
             </div>
             <span className="text-sm font-medium text-foreground">{username}</span>
@@ -141,16 +166,47 @@ export default function Chat() {
             variant="ghost"
             size="icon"
             onClick={logout}
-            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-9 w-9"
             title="Change Name"
           >
-            <LogOut className="w-5 h-5" />
+            <LogOut className="w-4 h-4" />
           </Button>
         </div>
       </header>
 
+      {/* Online users strip */}
+      <div className="flex-none px-4 sm:px-6 py-2 border-b border-border/30 bg-card/20 flex items-center gap-2 min-h-[36px]">
+        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider shrink-0">
+          In room
+        </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {onlineUsers.length === 0 ? (
+            <span className="text-[11px] text-muted-foreground italic">nobody yet…</span>
+          ) : (
+            onlineUsers.slice(0, 12).map((user) => (
+              <div
+                key={user}
+                title={user}
+                className={cn(
+                  "flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full text-[11px] font-medium text-white",
+                  getUserColor(user)
+                )}
+              >
+                <span className="w-4 h-4 rounded-full bg-black/20 flex items-center justify-center text-[9px] font-bold">
+                  {user.charAt(0).toUpperCase()}
+                </span>
+                {user}
+              </div>
+            ))
+          )}
+          {onlineUsers.length > 12 && (
+            <span className="text-[11px] text-muted-foreground">+{onlineUsers.length - 12} more</span>
+          )}
+        </div>
+      </div>
+
       {/* Messages Area */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6" ref={scrollRef}>
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6" ref={scrollRef}>
         {isLoading ? (
           <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -159,7 +215,7 @@ export default function Chat() {
         ) : isError ? (
           <div className="h-full flex flex-col items-center justify-center text-destructive gap-2">
             <p className="font-semibold">Failed to load messages</p>
-            <p className="text-sm opacity-80">Retrying connection...</p>
+            <p className="text-sm opacity-80">Retrying...</p>
           </div>
         ) : messages?.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-4">
@@ -169,12 +225,29 @@ export default function Chat() {
             <p className="font-medium">No messages yet. Be the first to say hello!</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-5 pb-4">
+          <div className="flex flex-col gap-4 pb-4">
             <AnimatePresence initial={false}>
               {messages?.map((msg, idx) => {
+                // Join message — centered system text
+                if (msg.type === "join") {
+                  return (
+                    <motion.div
+                      key={msg.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex items-center justify-center gap-2 my-1"
+                    >
+                      <div className="h-px flex-1 bg-border/30" />
+                      <span className="text-[11px] text-muted-foreground px-2 whitespace-nowrap">
+                        ✨ <span className="font-medium text-foreground/60">{msg.username}</span> joined the room
+                      </span>
+                      <div className="h-px flex-1 bg-border/30" />
+                    </motion.div>
+                  );
+                }
+
                 const isOwn = msg.username === username;
-                const showHeader =
-                  idx === 0 || messages[idx - 1].username !== msg.username;
+                const showHeader = idx === 0 || messages[idx - 1].username !== msg.username || messages[idx - 1].type === "join";
 
                 return (
                   <motion.div
@@ -189,9 +262,7 @@ export default function Chat() {
                     {showHeader && (
                       <div className="flex items-center gap-2 mb-1.5 px-1">
                         {!isOwn && (
-                          <span className="text-xs font-medium text-white/70">
-                            {msg.username}
-                          </span>
+                          <span className="text-xs font-medium text-white/70">{msg.username}</span>
                         )}
                         <span className="text-[10px] font-medium text-white/30">
                           {format(new Date(msg.createdAt), "h:mm a")}
@@ -199,14 +270,8 @@ export default function Chat() {
                       </div>
                     )}
 
-                    {/* Image attachment */}
                     {msg.imageData && (
-                      <div
-                        className={cn(
-                          "mb-1 overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]",
-                          isOwn ? "rounded-tr-sm" : "rounded-tl-sm"
-                        )}
-                      >
+                      <div className={cn("mb-1 overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}>
                         <img
                           src={msg.imageData}
                           alt="Shared image"
@@ -216,7 +281,6 @@ export default function Chat() {
                       </div>
                     )}
 
-                    {/* Text bubble — only show if there's text */}
                     {msg.text && (
                       <div
                         className={cn(
@@ -240,52 +304,49 @@ export default function Chat() {
 
       {/* Input Area */}
       <footer className="flex-none p-4 bg-card/80 backdrop-blur-xl border-t border-border/50">
-        {/* Image preview */}
         {imageData && (
-          <div className="max-w-4xl mx-auto mb-3 relative inline-flex">
+          <div className="max-w-4xl mx-auto mb-3 inline-flex">
             <div className="relative rounded-xl overflow-hidden border border-border/50 shadow-md">
-              <img
-                src={imageData}
-                alt="Image to send"
-                className="h-20 w-auto max-w-[200px] object-cover block"
-              />
-              <button
-                type="button"
-                onClick={clearImage}
-                className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 flex items-center justify-center hover:bg-black/90 transition-colors"
-              >
+              <img src={imageData} alt="To send" className="h-20 w-auto max-w-[200px] object-cover block" />
+              <button type="button" onClick={clearImage} className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 flex items-center justify-center hover:bg-black/90 transition-colors">
                 <X className="w-3 h-3 text-white" />
               </button>
             </div>
           </div>
         )}
-
-        {imageError && (
-          <p className="max-w-4xl mx-auto mb-2 px-1 text-xs text-destructive">{imageError}</p>
-        )}
+        {imageError && <p className="max-w-4xl mx-auto mb-2 px-1 text-xs text-destructive">{imageError}</p>}
 
         <form
           onSubmit={handleSend}
           className="max-w-4xl mx-auto flex items-end gap-2 bg-secondary/50 p-1.5 rounded-2xl border border-border/50 focus-within:border-primary/50 focus-within:bg-secondary/80 transition-colors"
         >
-          {/* Hidden file input */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleImageSelect}
-          />
+          <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageSelect} />
 
-          {/* Image attach button */}
+          {/* Emoji picker trigger */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowEmojiPicker((v) => !v)}
+              className={cn(
+                "h-10 w-10 shrink-0 rounded-xl ml-1 flex items-center justify-center transition-colors",
+                showEmojiPicker ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              )}
+              title="Emoji"
+            >
+              <Smile className="w-5 h-5" />
+            </button>
+            {showEmojiPicker && (
+              <EmojiPicker onSelect={handleEmojiSelect} onClose={() => setShowEmojiPicker(false)} />
+            )}
+          </div>
+
+          {/* Image attach */}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className={cn(
-              "h-10 w-10 shrink-0 rounded-xl ml-1 flex items-center justify-center transition-colors",
-              imageData
-                ? "text-primary bg-primary/10"
-                : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              "h-10 w-10 shrink-0 rounded-xl flex items-center justify-center transition-colors",
+              imageData ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
             )}
             title="Attach image"
           >
@@ -293,6 +354,7 @@ export default function Chat() {
           </button>
 
           <Input
+            ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={imageData ? "Add a caption..." : `Message as ${username}...`}
@@ -300,29 +362,22 @@ export default function Chat() {
             autoComplete="off"
             maxLength={2000}
           />
+
           <Button
             type="submit"
             size="icon"
             disabled={!canSend}
             className={cn(
               "h-10 w-10 shrink-0 rounded-xl mb-1 mr-1 transition-all duration-300",
-              canSend
-                ? "bg-primary text-primary-foreground"
-                : "bg-white/5 text-white/30 hover:bg-white/10"
+              canSend ? "bg-primary text-primary-foreground" : "bg-white/5 text-white/30 hover:bg-white/10"
             )}
           >
-            {isSending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4 ml-0.5" />
-            )}
+            {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4 ml-0.5" />}
           </Button>
         </form>
         <div className="max-w-4xl mx-auto mt-2 px-2 flex justify-between items-center text-[10px] text-muted-foreground">
           <span>Press Enter to send</span>
-          <span className={text.length > 1900 ? "text-destructive" : ""}>
-            {text.length}/2000
-          </span>
+          <span className={text.length > 1900 ? "text-destructive" : ""}>{text.length}/2000</span>
         </div>
       </footer>
     </div>
