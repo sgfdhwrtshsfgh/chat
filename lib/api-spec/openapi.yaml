@@ -82,6 +82,10 @@ components:
           type: string
         text:
           type: string
+        imageData:
+          type: string
+          nullable: true
+          description: Base64-encoded image data with data URI prefix
         createdAt:
           type: string
           format: date-time
@@ -99,8 +103,11 @@ components:
           maxLength: 50
         text:
           type: string
-          minLength: 1
           maxLength: 2000
+        imageData:
+          type: string
+          nullable: true
+          description: Base64-encoded image data with data URI prefix
       required:
         - username
         - text

@@ -23,6 +23,10 @@ export const GetMessagesResponseItem = zod.object({
   id: zod.number(),
   username: zod.string(),
   text: zod.string(),
+  imageData: zod
+    .string()
+    .nullish()
+    .describe("Base64-encoded image data with data URI prefix"),
   createdAt: zod.date(),
 });
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem);
@@ -37,5 +41,9 @@ export const sendMessageBodyTextMax = 2000;
 
 export const SendMessageBody = zod.object({
   username: zod.string().min(1).max(sendMessageBodyUsernameMax),
-  text: zod.string().min(1).max(sendMessageBodyTextMax),
+  text: zod.string().max(sendMessageBodyTextMax),
+  imageData: zod
+    .string()
+    .nullish()
+    .describe("Base64-encoded image data with data URI prefix"),
 });

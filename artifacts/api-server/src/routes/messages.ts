@@ -7,7 +7,10 @@ const router: IRouter = Router();
 
 const sendMessageBody = z.object({
   username: z.string().min(1).max(50),
-  text: z.string().min(1).max(2000),
+  text: z.string().max(2000),
+  imageData: z.string().nullable().optional(),
+}).refine((data) => data.text.trim().length > 0 || (data.imageData != null && data.imageData.length > 0), {
+  message: "Message must have text or an image",
 });
 
 router.get("/messages", async (_req, res) => {
@@ -22,6 +25,7 @@ router.get("/messages", async (_req, res) => {
       id: m.id,
       username: m.username,
       text: m.text,
+      imageData: m.imageData ?? null,
       createdAt: m.createdAt.toISOString(),
     }))
   );
@@ -34,16 +38,17 @@ router.post("/messages", async (req, res) => {
     return;
   }
 
-  const { username, text } = parsed.data;
+  const { username, text, imageData } = parsed.data;
   const [message] = await db
     .insert(messagesTable)
-    .values({ username, text })
+    .values({ username, text, imageData: imageData ?? null })
     .returning();
 
   res.status(201).json({
     id: message.id,
     username: message.username,
     text: message.text,
+    imageData: message.imageData ?? null,
     createdAt: message.createdAt.toISOString(),
   });
 });

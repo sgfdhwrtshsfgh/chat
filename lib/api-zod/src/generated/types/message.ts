@@ -10,5 +10,7 @@ export interface Message {
   id: number;
   username: string;
   text: string;
+  /** Base64-encoded image data with data URI prefix */
+  imageData?: string | null;
   createdAt: Date;
 }

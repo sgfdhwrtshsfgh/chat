@@ -13,6 +13,8 @@ export interface Message {
   id: number;
   username: string;
   text: string;
+  /** Base64-encoded image data with data URI prefix */
+  imageData?: string | null;
   createdAt: string;
 }
 
@@ -22,11 +24,10 @@ export interface SendMessageRequest {
    * @maxLength 50
    */
   username: string;
-  /**
-   * @minLength 1
-   * @maxLength 2000
-   */
+  /** @maxLength 2000 */
   text: string;
+  /** Base64-encoded image data with data URI prefix */
+  imageData?: string | null;
 }
 
 export interface ErrorResponse {
