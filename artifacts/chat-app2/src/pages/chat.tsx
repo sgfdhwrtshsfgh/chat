@@ -6,7 +6,7 @@ import { useUser } from "@/hooks/use-user";
 import { useChatMessages, useSendChatMessage } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
 
-const APP_TITLE = "Friends Chat";
+const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
 
 export default function Chat() {
