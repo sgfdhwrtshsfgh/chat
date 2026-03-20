@@ -40,6 +40,17 @@ function renderMessageText(text: string): React.ReactNode[] {
 
 const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
+const QUICK_EMOJIS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
+
+type MessageWithReactions = {
+  id: number;
+  username: string;
+  text: string;
+  imageData: string | null;
+  type: "message" | "join";
+  createdAt: string;
+  reactions: Record<string, string[]>;
+};
 
 function getUserColor(username: string): string {
   const colors = [
@@ -61,6 +72,7 @@ export default function Chat() {
   const [imageData, setImageData] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [activePickerId, setActivePickerId] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -150,6 +162,17 @@ export default function Chat() {
     setShowEmojiPicker(false);
     inputRef.current?.focus();
   }, []);
+
+  const toggleReaction = useCallback((messageId: number, emoji: string) => {
+    if (!username) return;
+    // Optimistically close the picker
+    setActivePickerId(null);
+    fetch(`/api/messages/${messageId}/react`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, emoji }),
+    }).catch(() => {});
+  }, [username]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,9 +280,9 @@ export default function Chat() {
             <p className="font-medium">No messages yet. Be the first to say hello!</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-4 pb-4">
+          <div className="flex flex-col gap-4 pb-4" onClick={() => setActivePickerId(null)}>
             <AnimatePresence initial={false}>
-              {messages?.map((msg, idx) => {
+              {(messages as unknown as MessageWithReactions[])?.map((msg, idx) => {
                 // Join message — centered system text
                 if (msg.type === "join") {
                   return (
@@ -279,7 +302,10 @@ export default function Chat() {
                 }
 
                 const isOwn = msg.username === username;
-                const showHeader = idx === 0 || messages[idx - 1].username !== msg.username || messages[idx - 1].type === "join";
+                const allMessages = messages as unknown as MessageWithReactions[];
+                const showHeader = idx === 0 || allMessages[idx - 1].username !== msg.username || allMessages[idx - 1].type === "join";
+                const msgReactions = msg.reactions ?? {};
+                const isPickerOpen = activePickerId === msg.id;
 
                 return (
                   <motion.div
@@ -287,7 +313,7 @@ export default function Chat() {
                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     className={cn(
-                      "flex flex-col max-w-[85%] sm:max-w-[75%]",
+                      "group flex flex-col max-w-[85%] sm:max-w-[75%]",
                       isOwn ? "self-end items-end" : "self-start items-start"
                     )}
                   >
@@ -302,28 +328,100 @@ export default function Chat() {
                       </div>
                     )}
 
-                    {msg.imageData && (
-                      <div className={cn("mb-1 overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}>
-                        <img
-                          src={msg.imageData}
-                          alt="Shared image"
-                          className="block w-full h-auto max-h-[320px] object-cover cursor-pointer"
-                          onClick={() => window.open(msg.imageData!, "_blank")}
-                        />
-                      </div>
-                    )}
-
-                    {msg.text && (
-                      <div
-                        className={cn(
-                          "px-4 py-2.5 rounded-2xl text-[15px] leading-relaxed shadow-sm",
-                          isOwn
-                            ? "bg-primary text-primary-foreground rounded-tr-sm"
-                            : "bg-secondary border border-border/50 text-foreground rounded-tl-sm"
+                    {/* Bubble row: reaction trigger + bubble */}
+                    <div className={cn("relative flex items-center gap-1.5", isOwn ? "flex-row-reverse" : "flex-row")}>
+                      {/* Quick emoji picker popup */}
+                      <AnimatePresence>
+                        {isPickerOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.8, y: 6 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.8, y: 6 }}
+                            transition={{ type: "spring", stiffness: 400, damping: 25 }}
+                            className={cn(
+                              "absolute bottom-full mb-2 z-30 flex items-center gap-0.5 bg-card/95 backdrop-blur-md border border-border/60 rounded-full px-2 py-1.5 shadow-2xl",
+                              isOwn ? "right-8" : "left-8"
+                            )}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {QUICK_EMOJIS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => toggleReaction(msg.id, emoji)}
+                                className="text-xl w-9 h-9 flex items-center justify-center rounded-full hover:scale-125 hover:bg-white/10 active:scale-110 transition-all duration-150"
+                                title={emoji}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </motion.div>
                         )}
-                        style={{ wordBreak: "break-word" }}
+                      </AnimatePresence>
+
+                      {/* Reaction trigger button */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActivePickerId(isPickerOpen ? null : msg.id);
+                        }}
+                        className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-card/70 border border-border/40 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all shadow-sm"
                       >
-                        {renderMessageText(msg.text)}
+                        <Smile className="w-3.5 h-3.5" />
+                      </button>
+
+                      {/* Image */}
+                      {msg.imageData && (
+                        <div className={cn("overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}>
+                          <img
+                            src={msg.imageData}
+                            alt="Shared image"
+                            className="block w-full h-auto max-h-[320px] object-cover cursor-pointer"
+                            onClick={() => window.open(msg.imageData!, "_blank")}
+                          />
+                        </div>
+                      )}
+
+                      {/* Text bubble */}
+                      {msg.text && (
+                        <div
+                          className={cn(
+                            "px-4 py-2.5 rounded-2xl text-[15px] leading-relaxed shadow-sm",
+                            isOwn
+                              ? "bg-primary text-primary-foreground rounded-tr-sm"
+                              : "bg-secondary border border-border/50 text-foreground rounded-tl-sm"
+                          )}
+                          style={{ wordBreak: "break-word" }}
+                        >
+                          {renderMessageText(msg.text)}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Reaction badges */}
+                    {Object.keys(msgReactions).length > 0 && (
+                      <div className={cn("flex flex-wrap gap-1 mt-1.5", isOwn ? "justify-end pr-9" : "justify-start pl-9")}>
+                        {Object.entries(msgReactions).map(([emoji, users]) => {
+                          const mine = users.includes(username ?? "");
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); toggleReaction(msg.id, emoji); }}
+                              className={cn(
+                                "flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-all select-none",
+                                mine
+                                  ? "bg-primary/20 border-primary/50 text-primary hover:bg-primary/30"
+                                  : "bg-secondary/80 border-border/50 text-foreground/70 hover:bg-secondary hover:border-border"
+                              )}
+                              title={mine ? "Remove reaction" : `React with ${emoji}`}
+                            >
+                              <span>{emoji}</span>
+                              <span>{users.length}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </motion.div>

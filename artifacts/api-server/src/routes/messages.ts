@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { db, messagesTable } from "@workspace/db";
-import { asc } from "drizzle-orm";
+import { db, messagesTable, reactionsTable } from "@workspace/db";
+import { asc, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 const router: IRouter = Router();
@@ -25,6 +25,25 @@ router.get("/messages", async (_req, res) => {
     .orderBy(asc(messagesTable.createdAt))
     .limit(200);
 
+  const messageIds = messages.map((m) => m.id);
+
+  // Fetch all reactions for these messages in one query
+  const allReactions =
+    messageIds.length > 0
+      ? await db
+          .select()
+          .from(reactionsTable)
+          .where(inArray(reactionsTable.messageId, messageIds))
+      : [];
+
+  // Group reactions: { messageId -> { emoji -> [username, ...] } }
+  const reactionsByMessage: Record<number, Record<string, string[]>> = {};
+  for (const r of allReactions) {
+    if (!reactionsByMessage[r.messageId]) reactionsByMessage[r.messageId] = {};
+    if (!reactionsByMessage[r.messageId][r.emoji]) reactionsByMessage[r.messageId][r.emoji] = [];
+    reactionsByMessage[r.messageId][r.emoji].push(r.username);
+  }
+
   res.json(
     messages.map((m) => ({
       id: m.id,
@@ -33,6 +52,7 @@ router.get("/messages", async (_req, res) => {
       imageData: m.imageData ?? null,
       type: m.type as "message" | "join",
       createdAt: m.createdAt.toISOString(),
+      reactions: reactionsByMessage[m.id] ?? {},
     }))
   );
 });
@@ -57,6 +77,7 @@ router.post("/messages", async (req, res) => {
     imageData: message.imageData ?? null,
     type: message.type as "message" | "join",
     createdAt: message.createdAt.toISOString(),
+    reactions: {},
   });
 });
 
