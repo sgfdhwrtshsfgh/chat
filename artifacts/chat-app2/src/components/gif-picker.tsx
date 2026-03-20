@@ -1,18 +1,3 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Search, Loader2, X } from "lucide-react";
-import { cn } from "@/components/ui";
-
-interface Gif {
-  id: string;
-  title: string;
-  thumb: string;
-  url: string;
-}
-
-interface GifPickerProps {
-  onSelect: (gifUrl: string) => void;
-  onClose: () => void;
-}
 
 async function fetchGiphy(query: string): Promise<Gif[]> {
   const endpoint = query.trim()

@@ -520,7 +520,10 @@ export default function Chat() {
               )}
               title="GIF"
             >
-              <GifIcon className="w-5 h-5" />
+
+              
+
+
             </button>
             {showGifPicker && (
               <GifPicker onSelect={handleGifSelect} onClose={() => setShowGifPicker(false)} />
