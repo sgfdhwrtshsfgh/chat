@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile } from "lucide-react";
+import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile, GifIcon } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicator } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
+import { GifPicker } from "@/components/gif-picker";
 
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
 
@@ -72,6 +73,7 @@ export default function Chat() {
   const [imageData, setImageData] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
   const [activePickerId, setActivePickerId] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -162,6 +164,16 @@ export default function Chat() {
     setShowEmojiPicker(false);
     inputRef.current?.focus();
   }, []);
+
+  const handleGifSelect = useCallback((gifUrl: string) => {
+    if (!username) return;
+    setShowGifPicker(false);
+    // Send the GIF immediately as a message
+    sendMessage(
+      { data: { username, text: "", imageData: gifUrl, type: "message" } },
+      { onSuccess: () => {} }
+    );
+  }, [username, sendMessage]);
 
   const toggleReaction = useCallback((messageId: number, emoji: string) => {
     if (!username) return;
@@ -483,7 +495,7 @@ export default function Chat() {
           <div className="relative">
             <button
               type="button"
-              onClick={() => setShowEmojiPicker((v) => !v)}
+              onClick={() => { setShowEmojiPicker((v) => !v); setShowGifPicker(false); }}
               className={cn(
                 "h-10 w-10 shrink-0 rounded-xl ml-1 flex items-center justify-center transition-colors",
                 showEmojiPicker ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
@@ -494,6 +506,24 @@ export default function Chat() {
             </button>
             {showEmojiPicker && (
               <EmojiPicker onSelect={handleEmojiSelect} onClose={() => setShowEmojiPicker(false)} />
+            )}
+          </div>
+
+          {/* GIF picker trigger */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setShowGifPicker((v) => !v); setShowEmojiPicker(false); }}
+              className={cn(
+                "h-10 w-10 shrink-0 rounded-xl flex items-center justify-center transition-colors",
+                showGifPicker ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              )}
+              title="GIF"
+            >
+              <GifIcon className="w-5 h-5" />
+            </button>
+            {showGifPicker && (
+              <GifPicker onSelect={handleGifSelect} onClose={() => setShowGifPicker(false)} />
             )}
           </div>
 
