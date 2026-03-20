@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile, GifIcon } from "lucide-react";
+import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicator } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
