@@ -3,9 +3,40 @@ import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
-import { useChatMessages, useSendChatMessage, usePresenceSync } from "@/hooks/use-chat";
+import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicator } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
+
+const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
+
+function renderMessageText(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  URL_REGEX.lastIndex = 0;
+  while ((match = URL_REGEX.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    parts.push(
+      <a
+        key={match.index}
+        href={match[0]}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-2 hover:opacity-75 break-all"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {match[0]}
+      </a>
+    );
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts.length > 0 ? parts : [text];
+}
 
 const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
@@ -40,6 +71,7 @@ export default function Chat() {
   const { data: messages, isLoading, isError } = useChatMessages();
   const { mutate: sendMessage, isPending: isSending } = useSendChatMessage();
   const onlineUsers = usePresenceSync(username);
+  const { typingUsers, notifyTyping } = useTypingIndicator(username);
 
   // Send join message on fresh login (not on page refresh)
   useEffect(() => {
@@ -291,7 +323,7 @@ export default function Chat() {
                         )}
                         style={{ wordBreak: "break-word" }}
                       >
-                        {msg.text}
+                        {renderMessageText(msg.text)}
                       </div>
                     )}
                   </motion.div>
@@ -301,6 +333,33 @@ export default function Chat() {
           </div>
         )}
       </main>
+
+      {/* Typing Indicator */}
+      <AnimatePresence>
+        {typingUsers.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            className="flex-none px-5 py-1.5 flex items-center gap-2 bg-card/60 backdrop-blur-sm border-t border-border/30"
+          >
+            <div className="flex gap-0.5 items-end">
+              {[0, 150, 300].map((delay) => (
+                <span
+                  key={delay}
+                  className="block w-1.5 h-1.5 rounded-full bg-primary/70 animate-bounce"
+                  style={{ animationDelay: `${delay}ms` }}
+                />
+              ))}
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {typingUsers.length === 1
+                ? `${typingUsers[0]} is typing…`
+                : `${typingUsers.slice(0, -1).join(", ")} and ${typingUsers[typingUsers.length - 1]} are typing…`}
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Input Area */}
       <footer className="flex-none p-4 bg-card/80 backdrop-blur-xl border-t border-border/50">
@@ -356,7 +415,7 @@ export default function Chat() {
           <Input
             ref={inputRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); if (e.target.value.length > 0) notifyTyping(); }}
             placeholder={imageData ? "Add a caption..." : `Message as ${username}...`}
             className="flex-1 bg-transparent border-0 focus-visible:ring-0 focus-visible:border-0 shadow-none px-2 py-3 h-auto min-h-[48px] text-[15px]"
             autoComplete="off"
