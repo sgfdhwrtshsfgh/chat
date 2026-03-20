@@ -16,12 +16,21 @@ export const MessageType = {
   join: "join",
 } as const;
 
+export interface MessageReplyPreview {
+  id: number;
+  username: string;
+  text: string;
+  imageData?: string | null;
+}
+
 export interface Message {
   id: number;
   username: string;
   text: string;
   imageData?: string | null;
   type: MessageType;
+  replyToId?: number | null;
+  replyTo?: MessageReplyPreview | null;
   createdAt: string;
 }
 
@@ -43,6 +52,7 @@ export interface SendMessageRequest {
   text: string;
   imageData?: string | null;
   type?: SendMessageRequestType;
+  replyToId?: number | null;
 }
 
 export interface PresenceResponse {

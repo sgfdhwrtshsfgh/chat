@@ -10,6 +10,7 @@ const sendMessageBody = z.object({
   text: z.string().max(2000),
   imageData: z.string().nullable().optional(),
   type: z.enum(["message", "join"]).optional().default("message"),
+  replyToId: z.number().int().positive().nullable().optional(),
 }).refine(
   (data) =>
     data.type === "join" ||
@@ -27,7 +28,6 @@ router.get("/messages", async (_req, res) => {
 
   const messageIds = messages.map((m) => m.id);
 
-  // Fetch all reactions for these messages in one query
   const allReactions =
     messageIds.length > 0
       ? await db
@@ -36,12 +36,16 @@ router.get("/messages", async (_req, res) => {
           .where(inArray(reactionsTable.messageId, messageIds))
       : [];
 
-  // Group reactions: { messageId -> { emoji -> [username, ...] } }
   const reactionsByMessage: Record<number, Record<string, string[]>> = {};
   for (const r of allReactions) {
     if (!reactionsByMessage[r.messageId]) reactionsByMessage[r.messageId] = {};
     if (!reactionsByMessage[r.messageId][r.emoji]) reactionsByMessage[r.messageId][r.emoji] = [];
     reactionsByMessage[r.messageId][r.emoji].push(r.username);
+  }
+
+  const messageMap: Record<number, { id: number; username: string; text: string; imageData: string | null }> = {};
+  for (const m of messages) {
+    messageMap[m.id] = { id: m.id, username: m.username, text: m.text, imageData: m.imageData ?? null };
   }
 
   res.json(
@@ -51,6 +55,8 @@ router.get("/messages", async (_req, res) => {
       text: m.text,
       imageData: m.imageData ?? null,
       type: m.type as "message" | "join",
+      replyToId: m.replyToId ?? null,
+      replyTo: m.replyToId != null ? (messageMap[m.replyToId] ?? null) : null,
       createdAt: m.createdAt.toISOString(),
       reactions: reactionsByMessage[m.id] ?? {},
     }))
@@ -64,10 +70,10 @@ router.post("/messages", async (req, res) => {
     return;
   }
 
-  const { username, text, imageData, type } = parsed.data;
+  const { username, text, imageData, type, replyToId } = parsed.data;
   const [message] = await db
     .insert(messagesTable)
-    .values({ username, text, imageData: imageData ?? null, type })
+    .values({ username, text, imageData: imageData ?? null, type, replyToId: replyToId ?? null })
     .returning();
 
   res.status(201).json({
@@ -76,6 +82,8 @@ router.post("/messages", async (req, res) => {
     text: message.text,
     imageData: message.imageData ?? null,
     type: message.type as "message" | "join",
+    replyToId: message.replyToId ?? null,
+    replyTo: null,
     createdAt: message.createdAt.toISOString(),
     reactions: {},
   });
