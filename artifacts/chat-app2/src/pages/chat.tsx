@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile } from "lucide-react";
+import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile, Camera } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicator } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
+import { GifPicker } from "@/components/gif-picker";
 
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
 
@@ -66,15 +67,35 @@ function getUserColor(username: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
+function processImageFile(
+  file: File,
+  onSuccess: (dataUrl: string) => void,
+  onError: (msg: string) => void
+) {
+  if (!file.type.startsWith("image/")) {
+    onError("Only image files are allowed.");
+    return;
+  }
+  if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+    onError(`Image must be under ${MAX_IMAGE_SIZE_MB}MB.`);
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (ev) => onSuccess(ev.target?.result as string);
+  reader.readAsDataURL(file);
+}
+
 export default function Chat() {
   const { username, logout } = useUser();
   const [text, setText] = useState("");
   const [imageData, setImageData] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showGifPicker, setShowGifPicker] = useState(false);
   const [activePickerId, setActivePickerId] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const prevMessageCountRef = useRef<number>(0);
   const unreadCountRef = useRef<number>(0);
@@ -82,10 +103,17 @@ export default function Chat() {
 
   const { data: messages, isLoading, isError } = useChatMessages();
   const { mutate: sendMessage, isPending: isSending } = useSendChatMessage();
-  const onlineUsers = usePresenceSync(username);
+
+  const lastMessageId = (messages as unknown as MessageWithReactions[] | undefined)
+    ?.filter((m) => m.type === "message")
+    .slice(-1)[0]?.id ?? null;
+
+  const { onlineUsers, seenBy } = usePresenceSync(
+    username,
+    !isHiddenRef.current ? lastMessageId : null
+  );
   const { typingUsers, notifyTyping } = useTypingIndicator(username);
 
-  // Send join message on fresh login (not on page refresh)
   useEffect(() => {
     const justJoined = sessionStorage.getItem("chat_just_joined");
     if (justJoined && username) {
@@ -99,14 +127,12 @@ export default function Chat() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Scroll to bottom when messages update
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages?.length]);
 
-  // Unread message tracking
   useEffect(() => {
     const currentCount = messages?.length ?? 0;
     if (isHiddenRef.current) {
@@ -138,18 +164,31 @@ export default function Chat() {
     const file = e.target.files?.[0];
     if (!file) return;
     setImageError(null);
-    if (!file.type.startsWith("image/")) {
-      setImageError("Only image files are allowed.");
-      return;
-    }
-    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
-      setImageError(`Image must be under ${MAX_IMAGE_SIZE_MB}MB.`);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (ev) => setImageData(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    processImageFile(
+      file,
+      (dataUrl) => setImageData(dataUrl),
+      (msg) => setImageError(msg)
+    );
     e.target.value = "";
+  }, []);
+
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData.items;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          setImageError(null);
+          processImageFile(
+            file,
+            (dataUrl) => setImageData(dataUrl),
+            (msg) => setImageError(msg)
+          );
+        }
+        break;
+      }
+    }
   }, []);
 
   const clearImage = useCallback(() => {
@@ -163,9 +202,22 @@ export default function Chat() {
     inputRef.current?.focus();
   }, []);
 
+  const handleGifSelect = useCallback((gifUrl: string) => {
+    setShowGifPicker(false);
+    if (!username) return;
+    sendMessage(
+      { data: { username, text: "", imageData: gifUrl, type: "message" } },
+      {
+        onSuccess: () => {
+          setImageData(null);
+          setImageError(null);
+        },
+      }
+    );
+  }, [username, sendMessage]);
+
   const toggleReaction = useCallback((messageId: number, emoji: string) => {
     if (!username) return;
-    // Optimistically close the picker
     setActivePickerId(null);
     fetch(`/api/messages/${messageId}/react`, {
       method: "POST",
@@ -192,6 +244,8 @@ export default function Chat() {
   };
 
   const canSend = (text.trim().length > 0 || imageData != null) && !isSending;
+
+  const allMessages = messages as unknown as MessageWithReactions[] | undefined;
 
   return (
     <div className="flex flex-col h-[100dvh] bg-background">
@@ -272,7 +326,7 @@ export default function Chat() {
             <p className="font-semibold">Failed to load messages</p>
             <p className="text-sm opacity-80">Retrying...</p>
           </div>
-        ) : messages?.length === 0 ? (
+        ) : allMessages?.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-4">
             <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center border border-border">
               <MessageSquareDashed className="w-8 h-8 opacity-50" />
@@ -282,8 +336,7 @@ export default function Chat() {
         ) : (
           <div className="flex flex-col gap-4 pb-4" onClick={() => setActivePickerId(null)}>
             <AnimatePresence initial={false}>
-              {(messages as unknown as MessageWithReactions[])?.map((msg, idx) => {
-                // Join message — centered system text
+              {allMessages?.map((msg, idx) => {
                 if (msg.type === "join") {
                   return (
                     <motion.div
@@ -302,10 +355,13 @@ export default function Chat() {
                 }
 
                 const isOwn = msg.username === username;
-                const allMessages = messages as unknown as MessageWithReactions[];
                 const showHeader = idx === 0 || allMessages[idx - 1].username !== msg.username || allMessages[idx - 1].type === "join";
                 const msgReactions = msg.reactions ?? {};
                 const isPickerOpen = activePickerId === msg.id;
+
+                const seenByUsers = Object.entries(seenBy)
+                  .filter(([user, msgId]) => msgId === msg.id && user !== username)
+                  .map(([user]) => user);
 
                 return (
                   <motion.div
@@ -328,9 +384,8 @@ export default function Chat() {
                       </div>
                     )}
 
-                    {/* Bubble row: reaction trigger + bubble */}
+                    {/* Bubble row */}
                     <div className={cn("relative flex items-center gap-1.5", isOwn ? "flex-row-reverse" : "flex-row")}>
-                      {/* Quick emoji picker popup */}
                       <AnimatePresence>
                         {isPickerOpen && (
                           <motion.div
@@ -359,7 +414,6 @@ export default function Chat() {
                         )}
                       </AnimatePresence>
 
-                      {/* Reaction trigger button */}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -371,7 +425,6 @@ export default function Chat() {
                         <Smile className="w-3.5 h-3.5" />
                       </button>
 
-                      {/* Image */}
                       {msg.imageData && (
                         <div className={cn("overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}>
                           <img
@@ -383,7 +436,6 @@ export default function Chat() {
                         </div>
                       )}
 
-                      {/* Text bubble */}
                       {msg.text && (
                         <div
                           className={cn(
@@ -422,6 +474,28 @@ export default function Chat() {
                             </button>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {/* Seen indicators */}
+                    {seenByUsers.length > 0 && (
+                      <div className={cn("flex items-center gap-0.5 mt-1", isOwn ? "justify-end pr-9" : "justify-start pl-9")}>
+                        {seenByUsers.slice(0, 5).map((user) => (
+                          <div
+                            key={user}
+                            title={`Seen by ${user}`}
+                            className={cn(
+                              "w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold text-white border border-background shadow-sm",
+                              getUserColor(user)
+                            )}
+                          >
+                            {user.charAt(0).toUpperCase()}
+                          </div>
+                        ))}
+                        {seenByUsers.length > 5 && (
+                          <span className="text-[9px] text-muted-foreground ml-0.5">+{seenByUsers.length - 5}</span>
+                        )}
+                        <span className="text-[9px] text-muted-foreground ml-1">Seen</span>
                       </div>
                     )}
                   </motion.div>
@@ -478,12 +552,13 @@ export default function Chat() {
           className="max-w-4xl mx-auto flex items-end gap-2 bg-secondary/50 p-1.5 rounded-2xl border border-border/50 focus-within:border-primary/50 focus-within:bg-secondary/80 transition-colors"
         >
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageSelect} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageSelect} />
 
-          {/* Emoji picker trigger */}
+          {/* Emoji picker */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setShowEmojiPicker((v) => !v)}
+              onClick={() => { setShowEmojiPicker((v) => !v); setShowGifPicker(false); }}
               className={cn(
                 "h-10 w-10 shrink-0 rounded-xl ml-1 flex items-center justify-center transition-colors",
                 showEmojiPicker ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
@@ -494,6 +569,24 @@ export default function Chat() {
             </button>
             {showEmojiPicker && (
               <EmojiPicker onSelect={handleEmojiSelect} onClose={() => setShowEmojiPicker(false)} />
+            )}
+          </div>
+
+          {/* GIF picker */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setShowGifPicker((v) => !v); setShowEmojiPicker(false); }}
+              className={cn(
+                "h-10 w-10 shrink-0 rounded-xl flex items-center justify-center transition-colors",
+                showGifPicker ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              )}
+              title="Send GIF"
+            >
+              <span className="text-[11px] font-black tracking-tight">GIF</span>
+            </button>
+            {showGifPicker && (
+              <GifPicker onSelect={handleGifSelect} onClose={() => setShowGifPicker(false)} />
             )}
           </div>
 
@@ -510,10 +603,21 @@ export default function Chat() {
             <ImagePlus className="w-5 h-5" />
           </button>
 
+          {/* Camera */}
+          <button
+            type="button"
+            onClick={() => cameraInputRef.current?.click()}
+            className="h-10 w-10 shrink-0 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
+            title="Take photo"
+          >
+            <Camera className="w-5 h-5" />
+          </button>
+
           <Input
             ref={inputRef}
             value={text}
             onChange={(e) => { setText(e.target.value); if (e.target.value.length > 0) notifyTyping(); }}
+            onPaste={handlePaste}
             placeholder={imageData ? "Add a caption..." : `Message as ${username}...`}
             className="flex-1 bg-transparent border-0 focus-visible:ring-0 focus-visible:border-0 shadow-none px-2 py-3 h-auto min-h-[48px] text-[15px]"
             autoComplete="off"
@@ -533,7 +637,7 @@ export default function Chat() {
           </Button>
         </form>
         <div className="max-w-4xl mx-auto mt-2 px-2 flex justify-between items-center text-[10px] text-muted-foreground">
-          <span>Press Enter to send</span>
+          <span>Press Enter to send · Paste images with Ctrl+V</span>
           <span className={text.length > 1900 ? "text-destructive" : ""}>{text.length}/2000</span>
         </div>
       </footer>

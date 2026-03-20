@@ -47,6 +47,7 @@ export interface SendMessageRequest {
 
 export interface PresenceResponse {
   users: string[];
+  seenBy: Record<string, number>;
 }
 
 export interface UpdatePresenceRequest {
@@ -55,6 +56,7 @@ export interface UpdatePresenceRequest {
    * @maxLength 50
    */
   username: string;
+  lastSeenMessageId?: number;
 }
 
 export interface ErrorResponse {

@@ -12,7 +12,6 @@ export function useChatMessages() {
   return useGetMessages({
     query: {
       refetchInterval: 3000,
-      // Keep polling even when the tab is hidden — needed for unread count
       refetchIntervalInBackground: true,
       staleTime: 1000,
     },
@@ -31,25 +30,41 @@ export function useSendChatMessage() {
   });
 }
 
-export function usePresenceSync(username: string | null): string[] {
+export function usePresenceSync(
+  username: string | null,
+  lastSeenMessageId?: number | null
+): { onlineUsers: string[]; seenBy: Record<string, number> } {
   const { mutate: updatePresence } = useUpdatePresence();
   const { data } = useGetPresence({
     query: {
-      refetchInterval: 15000,
+      refetchInterval: 8000,
     },
   });
 
   useEffect(() => {
     if (!username) return;
-    updatePresence({ data: { username } });
+    updatePresence({
+      data: {
+        username,
+        ...(lastSeenMessageId != null ? { lastSeenMessageId } : {}),
+      },
+    });
     const interval = setInterval(() => {
-      updatePresence({ data: { username } });
+      updatePresence({
+        data: {
+          username,
+          ...(lastSeenMessageId != null ? { lastSeenMessageId } : {}),
+        },
+      });
     }, 20000);
     return () => clearInterval(interval);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [username]);
+  }, [username, lastSeenMessageId]);
 
-  return data?.users ?? [];
+  return {
+    onlineUsers: data?.users ?? [],
+    seenBy: data?.seenBy ?? {},
+  };
 }
 
 async function fetchTypingUsers(): Promise<string[]> {
@@ -61,7 +76,6 @@ async function fetchTypingUsers(): Promise<string[]> {
 export function useTypingIndicator(username: string | null) {
   const lastSentRef = useRef<number>(0);
 
-  // Poll who's typing every 2 seconds
   const { data: typingUsers = [] } = useQuery({
     queryKey: ["typing"],
     queryFn: fetchTypingUsers,
@@ -70,7 +84,6 @@ export function useTypingIndicator(username: string | null) {
     staleTime: 1000,
   });
 
-  // Send typing event — debounced to once per second
   const notifyTyping = useCallback(() => {
     if (!username) return;
     const now = Date.now();
@@ -83,7 +96,6 @@ export function useTypingIndicator(username: string | null) {
     }).catch(() => {});
   }, [username]);
 
-  // Filter out the current user from the display list
   const others = typingUsers.filter((u) => u !== username);
 
   return { typingUsers: others, notifyTyping };
