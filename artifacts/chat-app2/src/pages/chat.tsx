@@ -309,7 +309,7 @@ export default function Chat() {
             <Users className="w-4 h-4 text-primary" />
           </div>
           <div>
-            <h1 className="font-display font-semibold text-foreground text-base leading-tight">Global Room</h1>
+            <h1 className="font-display font-semibold text-foreground text-base leading-tight">chal</h1>
             <p className="text-[10px] text-muted-foreground flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
               Live chat
