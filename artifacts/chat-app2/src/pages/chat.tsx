@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile, Camera } from "lucide-react";
+import { Send, LogOut, Users, Loader2, MessageSquareDashed, ImagePlus, X, Smile, Camera, Reply, CornerUpLeft } from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicator } from "@/hooks/use-chat";
 import { Button, Input, cn } from "@/components/ui";
@@ -44,12 +44,21 @@ const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
 const QUICK_EMOJIS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
+type ReplyPreview = {
+  id: number;
+  username: string;
+  text: string;
+  imageData?: string | null;
+};
+
 type MessageWithReactions = {
   id: number;
   username: string;
   text: string;
   imageData: string | null;
   type: "message" | "join";
+  replyToId: number | null;
+  replyTo: ReplyPreview | null;
   createdAt: string;
   reactions: Record<string, string[]>;
 };
@@ -86,6 +95,19 @@ function processImageFile(
   reader.readAsDataURL(file);
 }
 
+const FAVICON_NORMAL = "/favicon.svg";
+const FAVICON_UNREAD = "/favicon-unread.svg";
+
+function setFavicon(href: string) {
+  let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
 export default function Chat() {
   const { username, logout } = useUser();
   const [text, setText] = useState("");
@@ -95,6 +117,7 @@ export default function Chat() {
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [activePickerId, setActivePickerId] = useState<number | null>(null);
+  const [replyingTo, setReplyingTo] = useState<MessageWithReactions | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -142,6 +165,7 @@ export default function Chat() {
       if (newCount > 0) {
         unreadCountRef.current += newCount;
         document.title = `(${unreadCountRef.current}) ${APP_TITLE}`;
+        setFavicon(FAVICON_UNREAD);
       }
     }
     prevMessageCountRef.current = currentCount;
@@ -153,12 +177,14 @@ export default function Chat() {
       if (!document.hidden) {
         unreadCountRef.current = 0;
         document.title = APP_TITLE;
+        setFavicon(FAVICON_NORMAL);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       document.title = APP_TITLE;
+      setFavicon(FAVICON_NORMAL);
     };
   }, []);
 
@@ -214,15 +240,16 @@ export default function Chat() {
     setShowGifPicker(false);
     if (!username) return;
     sendMessage(
-      { data: { username, text: "", imageData: gifUrl, type: "message" } },
+      { data: { username, text: "", imageData: gifUrl, type: "message", replyToId: replyingTo?.id ?? undefined } },
       {
         onSuccess: () => {
           setImageData(null);
           setImageError(null);
+          setReplyingTo(null);
         },
       }
     );
-  }, [username, sendMessage]);
+  }, [username, sendMessage, replyingTo]);
 
   const toggleReaction = useCallback((messageId: number, emoji: string) => {
     if (!username) return;
@@ -234,18 +261,36 @@ export default function Chat() {
     }).catch(() => {});
   }, [username]);
 
+  const startReply = useCallback((msg: MessageWithReactions) => {
+    setReplyingTo(msg);
+    inputRef.current?.focus();
+  }, []);
+
+  const cancelReply = useCallback(() => {
+    setReplyingTo(null);
+  }, []);
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     const hasText = text.trim().length > 0;
     const hasImage = imageData != null;
     if ((!hasText && !hasImage) || !username) return;
     sendMessage(
-      { data: { username, text: text.trim(), imageData: imageData ?? undefined, type: "message" } },
+      {
+        data: {
+          username,
+          text: text.trim(),
+          imageData: imageData ?? undefined,
+          type: "message",
+          replyToId: replyingTo?.id ?? undefined,
+        },
+      },
       {
         onSuccess: () => {
           setText("");
           setImageData(null);
           setImageError(null);
+          setReplyingTo(null);
         },
       }
     );
@@ -392,8 +437,33 @@ export default function Chat() {
                       </div>
                     )}
 
+                    {/* Reply quote */}
+                    {msg.replyTo && (
+                      <div
+                        className={cn(
+                          "mb-1 max-w-full px-3 py-1.5 rounded-xl border-l-2 border-primary/50 bg-white/5 cursor-pointer hover:bg-white/10 transition-colors",
+                          isOwn ? "mr-9 self-end" : "ml-9 self-start"
+                        )}
+                        onClick={() => {
+                          const el = document.getElementById(`msg-${msg.replyTo!.id}`);
+                          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }}
+                      >
+                        <div className="flex items-center gap-1 mb-0.5">
+                          <CornerUpLeft className="w-3 h-3 text-primary/60 shrink-0" />
+                          <span className="text-[10px] font-semibold text-primary/70">{msg.replyTo.username}</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground/80 truncate max-w-[220px]">
+                          {msg.replyTo.imageData ? "📷 Image" : msg.replyTo.text || "Message"}
+                        </p>
+                      </div>
+                    )}
+
                     {/* Bubble row */}
-                    <div className={cn("relative flex items-center gap-1.5", isOwn ? "flex-row-reverse" : "flex-row")}>
+                    <div
+                      id={`msg-${msg.id}`}
+                      className={cn("relative flex items-center gap-1.5", isOwn ? "flex-row-reverse" : "flex-row")}
+                    >
                       <AnimatePresence>
                         {isPickerOpen && (
                           <motion.div
@@ -418,6 +488,15 @@ export default function Chat() {
                                 {emoji}
                               </button>
                             ))}
+                            <div className="w-px h-5 bg-border/40 mx-0.5" />
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setActivePickerId(null); startReply(msg); }}
+                              className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/10 text-muted-foreground hover:text-foreground transition-all"
+                              title="Reply"
+                            >
+                              <Reply className="w-4 h-4" />
+                            </button>
                           </motion.div>
                         )}
                       </AnimatePresence>
@@ -546,6 +625,35 @@ export default function Chat() {
 
       {/* Input Area */}
       <footer className="flex-none p-4 bg-card/80 backdrop-blur-xl border-t border-border/50">
+        {/* Reply Banner */}
+        <AnimatePresence>
+          {replyingTo && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="max-w-4xl mx-auto mb-2 overflow-hidden"
+            >
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-border/40 border-l-2 border-l-primary/60">
+                <CornerUpLeft className="w-3.5 h-3.5 text-primary/60 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <span className="text-[10px] font-semibold text-primary/70">{replyingTo.username}</span>
+                  <p className="text-[11px] text-muted-foreground truncate">
+                    {replyingTo.imageData ? "📷 Image" : replyingTo.text || "Message"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelReply}
+                  className="shrink-0 w-5 h-5 rounded-full flex items-center justify-center bg-white/10 hover:bg-white/20 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {imageData && (
           <div className="max-w-4xl mx-auto mb-3 inline-flex">
             <div className="relative rounded-xl overflow-hidden border border-border/50 shadow-md">
@@ -629,7 +737,13 @@ export default function Chat() {
             value={text}
             onChange={(e) => { setText(e.target.value); if (e.target.value.length > 0) notifyTyping(); }}
             onPaste={handlePaste}
-            placeholder={imageData ? "Add a caption..." : `Message as ${username}...`}
+            placeholder={
+              replyingTo
+                ? `Reply to ${replyingTo.username}...`
+                : imageData
+                ? "Add a caption..."
+                : `Message as ${username}...`
+            }
             className="flex-1 bg-transparent border-0 focus-visible:ring-0 focus-visible:border-0 shadow-none px-2 py-3 h-auto min-h-[48px] text-[15px]"
             autoComplete="off"
             maxLength={2000}
