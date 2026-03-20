@@ -23,8 +23,7 @@ router.get("/messages", async (_req, res) => {
   const messages = await db
     .select()
     .from(messagesTable)
-    .orderBy(asc(messagesTable.createdAt))
-    .limit(200);
+    .orderBy(asc(messagesTable.createdAt));
 
   const messageIds = messages.map((m) => m.id);
 
