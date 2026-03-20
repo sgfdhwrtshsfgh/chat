@@ -3,7 +3,7 @@ import { Search, Loader2 } from "lucide-react";
 import { cn } from "@/components/ui";
 
 const TENOR_KEY = "LIVDSRZULELA";
-const TENOR_BASE = "https://tenor.googleapis.com/v2";
+const TENOR_BASE = "https://g.tenor.com/v1";
 
 interface TenorGif {
   id: string;
@@ -14,17 +14,20 @@ interface TenorGif {
 
 async function searchGifs(query: string): Promise<TenorGif[]> {
   const endpoint = query.trim()
-    ? `${TENOR_BASE}/search?q=${encodeURIComponent(query)}&key=${TENOR_KEY}&limit=24&media_filter=gif`
-    : `${TENOR_BASE}/featured?key=${TENOR_KEY}&limit=24&media_filter=gif`;
+    ? `${TENOR_BASE}/search?q=${encodeURIComponent(query)}&key=${TENOR_KEY}&limit=24&contentfilter=medium`
+    : `${TENOR_BASE}/trending?key=${TENOR_KEY}&limit=24&contentfilter=medium`;
   const res = await fetch(endpoint);
   if (!res.ok) return [];
   const json = await res.json();
-  return (json.results ?? []).map((r: any) => ({
-    id: r.id,
-    url: r.media_formats?.gif?.url ?? r.url,
-    preview: r.media_formats?.tinygif?.url ?? r.media_formats?.gif?.url ?? r.url,
-    title: r.content_description ?? "",
-  }));
+  return (json.results ?? []).map((r: any) => {
+    const media = r.media?.[0] ?? {};
+    return {
+      id: r.id,
+      url: media.gif?.url ?? media.mediumgif?.url ?? "",
+      preview: media.tinygif?.url ?? media.nanogif?.url ?? media.gif?.url ?? "",
+      title: r.content_description ?? r.title ?? "",
+    };
+  }).filter((g: TenorGif) => g.url);
 }
 
 interface GifPickerProps {
@@ -36,14 +39,19 @@ export function GifPicker({ onSelect, onClose }: GifPickerProps) {
   const [query, setQuery] = useState("");
   const [gifs, setGifs] = useState<TenorGif[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async (q: string) => {
     setLoading(true);
+    setError(false);
     try {
       const results = await searchGifs(q);
       setGifs(results);
+      if (results.length === 0) setError(true);
+    } catch {
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -98,7 +106,11 @@ export function GifPicker({ onSelect, onClose }: GifPickerProps) {
       </div>
 
       <div className="overflow-y-auto flex-1 p-2">
-        {gifs.length === 0 && !loading ? (
+        {loading && gifs.length === 0 ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-6 h-6 text-muted-foreground animate-spin" />
+          </div>
+        ) : error ? (
           <p className="text-center text-xs text-muted-foreground py-6">No GIFs found</p>
         ) : (
           <div className="grid grid-cols-3 gap-1.5">

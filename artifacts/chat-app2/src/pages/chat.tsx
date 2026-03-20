@@ -7,6 +7,7 @@ import { useChatMessages, useSendChatMessage, usePresenceSync, useTypingIndicato
 import { Button, Input, cn } from "@/components/ui";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { GifPicker } from "@/components/gif-picker";
+import { CameraModal } from "@/components/camera-modal";
 
 const URL_REGEX = /https?:\/\/[^\s<>"]+/g;
 
@@ -92,6 +93,7 @@ export default function Chat() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showGifPicker, setShowGifPicker] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
   const [activePickerId, setActivePickerId] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +202,12 @@ export default function Chat() {
     setText((prev) => prev + emoji);
     setShowEmojiPicker(false);
     inputRef.current?.focus();
+  }, []);
+
+  const handleCameraCapture = useCallback((dataUrl: string) => {
+    setShowCameraModal(false);
+    setImageData(dataUrl);
+    setImageError(null);
   }, []);
 
   const handleGifSelect = useCallback((gifUrl: string) => {
@@ -479,23 +487,26 @@ export default function Chat() {
 
                     {/* Seen indicators */}
                     {seenByUsers.length > 0 && (
-                      <div className={cn("flex items-center gap-0.5 mt-1", isOwn ? "justify-end pr-9" : "justify-start pl-9")}>
-                        {seenByUsers.slice(0, 5).map((user) => (
-                          <div
-                            key={user}
-                            title={`Seen by ${user}`}
-                            className={cn(
-                              "w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold text-white border border-background shadow-sm",
-                              getUserColor(user)
-                            )}
-                          >
-                            {user.charAt(0).toUpperCase()}
-                          </div>
+                      <div className={cn("flex items-center gap-1 mt-1.5", isOwn ? "justify-end pr-9" : "justify-start pl-9")}>
+                        <span className="text-[10px] text-muted-foreground">Seen by</span>
+                        {seenByUsers.slice(0, 4).map((user, i) => (
+                          <span key={user} className="flex items-center gap-0.5">
+                            <div
+                              className={cn(
+                                "w-3.5 h-3.5 rounded-full flex items-center justify-center text-[7px] font-bold text-white shrink-0",
+                                getUserColor(user)
+                              )}
+                            >
+                              {user.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="text-[10px] font-medium text-muted-foreground">
+                              {user}{i < Math.min(seenByUsers.length, 4) - 1 ? "," : ""}
+                            </span>
+                          </span>
                         ))}
-                        {seenByUsers.length > 5 && (
-                          <span className="text-[9px] text-muted-foreground ml-0.5">+{seenByUsers.length - 5}</span>
+                        {seenByUsers.length > 4 && (
+                          <span className="text-[10px] text-muted-foreground">+{seenByUsers.length - 4} more</span>
                         )}
-                        <span className="text-[9px] text-muted-foreground ml-1">Seen</span>
                       </div>
                     )}
                   </motion.div>
@@ -606,7 +617,7 @@ export default function Chat() {
           {/* Camera */}
           <button
             type="button"
-            onClick={() => cameraInputRef.current?.click()}
+            onClick={() => setShowCameraModal(true)}
             className="h-10 w-10 shrink-0 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
             title="Take photo"
           >
@@ -641,6 +652,13 @@ export default function Chat() {
           <span className={text.length > 1900 ? "text-destructive" : ""}>{text.length}/2000</span>
         </div>
       </footer>
+
+      {showCameraModal && (
+        <CameraModal
+          onCapture={handleCameraCapture}
+          onClose={() => setShowCameraModal(false)}
+        />
+      )}
     </div>
   );
 }
