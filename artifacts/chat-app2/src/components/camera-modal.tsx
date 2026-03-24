@@ -29,17 +29,27 @@ export function CameraModal({ onCapture, onClose }: CameraModalProps) {
         audio: false,
       });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play();
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = stream;
+
+        const onReady = () => {
+          video.play().catch(() => {});
           setReady(true);
         };
+
+        if (video.readyState >= 2) {
+          onReady();
+        } else {
+          video.addEventListener("loadeddata", onReady, { once: true });
+          video.addEventListener("canplay", onReady, { once: true });
+        }
       }
-    } catch (err: any) {
-      if (err.name === "NotAllowedError") {
+    } catch (err: unknown) {
+      const e = err as { name?: string };
+      if (e.name === "NotAllowedError") {
         setError("Camera access was denied. Please allow camera access in your browser settings.");
-      } else if (err.name === "NotFoundError") {
+      } else if (e.name === "NotFoundError") {
         setError("No camera found on this device.");
       } else {
         setError("Could not start camera. Try using the photo button instead.");
@@ -52,6 +62,7 @@ export function CameraModal({ onCapture, onClose }: CameraModalProps) {
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const switchCamera = useCallback(() => {
@@ -63,20 +74,23 @@ export function CameraModal({ onCapture, onClose }: CameraModalProps) {
   const takePhoto = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas || !ready) return;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    if (!video || !canvas) return;
+    const w = video.videoWidth || video.clientWidth;
+    const h = video.videoHeight || video.clientHeight;
+    if (!w || !h) return;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     if (facingMode === "user") {
-      ctx.translate(canvas.width, 0);
+      ctx.translate(w, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(video, 0, 0);
+    ctx.drawImage(video, 0, 0, w, h);
     const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     streamRef.current?.getTracks().forEach((t) => t.stop());
     onCapture(dataUrl);
-  }, [ready, facingMode, onCapture]);
+  }, [facingMode, onCapture]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -126,6 +140,7 @@ export function CameraModal({ onCapture, onClose }: CameraModalProps) {
                     facingMode === "user" && "scale-x-[-1]"
                   )}
                   playsInline
+                  autoPlay
                   muted
                 />
                 {!ready && (
@@ -154,10 +169,10 @@ export function CameraModal({ onCapture, onClose }: CameraModalProps) {
             <button
               type="button"
               onClick={takePhoto}
-              disabled={!ready || !!error}
+              disabled={!!error}
               className={cn(
                 "w-16 h-16 rounded-full border-4 border-white/20 flex items-center justify-center transition-all",
-                ready && !error
+                !error
                   ? "bg-primary hover:bg-primary/90 hover:scale-105 active:scale-95 shadow-lg shadow-primary/30"
                   : "bg-muted opacity-40 cursor-not-allowed"
               )}

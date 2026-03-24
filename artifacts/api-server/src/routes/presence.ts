@@ -9,16 +9,21 @@ const ONLINE_THRESHOLD_MS = 45_000;
 
 async function getPresenceData() {
   const threshold = new Date(Date.now() - ONLINE_THRESHOLD_MS);
-  const rows = await db
+
+  const allRows = await db
     .select({
       username: presenceTable.username,
+      lastSeen: presenceTable.lastSeen,
       lastSeenMessageId: presenceTable.lastSeenMessageId,
     })
-    .from(presenceTable)
-    .where(gt(presenceTable.lastSeen, threshold));
-  const users = rows.map((r) => r.username);
+    .from(presenceTable);
+
+  const users = allRows
+    .filter((r) => r.lastSeen > threshold)
+    .map((r) => r.username);
+
   const seenBy: Record<string, number> = {};
-  for (const r of rows) {
+  for (const r of allRows) {
     if (r.lastSeenMessageId != null) {
       seenBy[r.username] = r.lastSeenMessageId;
     }
