@@ -491,26 +491,27 @@ export default function Chat() {
                                   {emoji}
                                 </button>
                               ))}
-                              <div className="w-px h-5 bg-border/40 mx-0.5" />
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); setActivePickerId(null); startReply(msg); }}
-                                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/10 text-muted-foreground hover:text-foreground transition-all"
-                                title="Reply"
-                              >
-                                <Reply className="w-4 h-4" />
-                              </button>
                             </motion.div>
                           )}
                         </AnimatePresence>
 
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); setActivePickerId(isPickerOpen ? null : msg.id); }}
-                          className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-card/70 border border-border/40 text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all shadow-sm"
-                        >
-                          <Smile className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-all">
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); setActivePickerId(isPickerOpen ? null : msg.id); }}
+                            className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-card/70 border border-border/40 text-muted-foreground hover:text-foreground transition-colors shadow-sm"
+                          >
+                            <Smile className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); startReply(msg); }}
+                            className="w-7 h-7 shrink-0 rounded-full flex items-center justify-center bg-card/70 border border-border/40 text-muted-foreground hover:text-foreground transition-colors shadow-sm"
+                            title="Reply"
+                          >
+                            <Reply className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
 
                         {msg.imageData && (
                           <div className={cn("overflow-hidden rounded-2xl border border-border/30 shadow-sm max-w-[280px]", isOwn ? "rounded-tr-sm" : "rounded-tl-sm")}>
