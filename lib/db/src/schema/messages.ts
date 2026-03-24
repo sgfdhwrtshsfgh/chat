@@ -9,7 +9,6 @@ export const messagesTable = pgTable("messages", {
   imageData: text("image_data"),
   type: text("type").notNull().default("message"),
   replyToId: integer("reply_to_id"),
-  channel: text("channel").notNull().default("charlie-kirk"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
