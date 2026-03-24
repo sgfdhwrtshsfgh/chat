@@ -45,6 +45,19 @@ const APP_TITLE = "chat";
 const MAX_IMAGE_SIZE_MB = 4;
 const QUICK_EMOJIS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
+const EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s\u200d\ufe0f]+$/u;
+
+function isEmojiOnly(text: string): boolean {
+  return EMOJI_ONLY_RE.test(text.trim()) && text.trim().length > 0;
+}
+
+function getEmojiSize(text: string): string {
+  const count = [...text.trim()].filter((ch) => EMOJI_ONLY_RE.test(ch)).length;
+  if (count <= 1) return "text-5xl";
+  if (count <= 3) return "text-4xl";
+  return "text-3xl";
+}
+
 type ReplyPreview = {
   id: number;
   username: string;
@@ -506,12 +519,18 @@ export default function Chat() {
                         )}
 
                         {msg.text && (
-                          <div
-                            className={cn("px-4 py-2.5 rounded-2xl text-[15px] leading-relaxed shadow-sm", isOwn ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-secondary border border-border/50 text-foreground rounded-tl-sm")}
-                            style={{ wordBreak: "break-word" }}
-                          >
-                            {renderMessageText(msg.text)}
-                          </div>
+                          isEmojiOnly(msg.text) ? (
+                            <div className={cn("leading-none select-none", getEmojiSize(msg.text))}>
+                              {msg.text.trim()}
+                            </div>
+                          ) : (
+                            <div
+                              className={cn("px-4 py-2.5 rounded-2xl text-[15px] leading-relaxed shadow-sm", isOwn ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-secondary border border-border/50 text-foreground rounded-tl-sm")}
+                              style={{ wordBreak: "break-word" }}
+                            >
+                              {renderMessageText(msg.text)}
+                            </div>
+                          )
                         )}
                       </div>
 

@@ -5,7 +5,7 @@ export type Channel = "charlie-kirk" | "links" | "ans";
 export const CHANNELS: { id: Channel; label: string; emoji: string; description: string }[] = [
   { id: "charlie-kirk", label: "charlie-kirk", emoji: "😂", description: "General chat" },
   { id: "links", label: "links", emoji: "🔗", description: "Share links" },
-  { id: "ans", label: "ans", emoji: "📢", description: "Announcements" },
+  { id: "ans", label: "ans", emoji: "📢", description: "Answers" },
 ];
 
 export function channelQueryKey(channel: Channel) {
