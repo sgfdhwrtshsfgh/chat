@@ -11,9 +11,10 @@ import {
 export function useChatMessages() {
   return useGetMessages({
     query: {
-      refetchInterval: 3000,
+      refetchInterval: 5000,
       refetchIntervalInBackground: true,
-      staleTime: 1000,
+      refetchOnWindowFocus: false,
+      staleTime: 4000,
     },
   });
 }
@@ -37,7 +38,8 @@ export function usePresenceSync(
   const { mutate: updatePresence } = useUpdatePresence();
   const { data } = useGetPresence({
     query: {
-      refetchInterval: 8000,
+      refetchInterval: 20000,
+      refetchOnWindowFocus: false,
     },
   });
 
@@ -79,9 +81,10 @@ export function useTypingIndicator(username: string | null) {
   const { data: typingUsers = [] } = useQuery({
     queryKey: ["typing"],
     queryFn: fetchTypingUsers,
-    refetchInterval: 2000,
+    refetchInterval: 3000,
     refetchIntervalInBackground: false,
-    staleTime: 1000,
+    refetchOnWindowFocus: false,
+    staleTime: 2000,
   });
 
   const notifyTyping = useCallback(() => {
